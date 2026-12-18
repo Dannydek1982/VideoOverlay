@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Laat het sneeuwen</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sneeuw">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0a1628">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0a1628;--deep:#06101f;--card:#16294a;--ink:#eef6ff;--mute:#9db4cf;--ice:#8fd0ff;--hot:#ff4d6d;--line:rgba(255,255,255,.12)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Outfit,system-ui,-apple-system,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.app{height:100vh;height:100dvh;display:flex;flex-direction:column;padding-top:env(safe-area-inset-top)}
+.stage{position:relative;flex:1;display:grid;place-items:center;overflow:hidden;background:var(--deep)}
+canvas{display:block}
+.intro{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:24px 24px 18%;gap:10px;pointer-events:none}
+.intro[hidden]{display:none}
+.intro h1{font-size:clamp(36px,10vw,52px);line-height:1.05;margin:0;font-weight:700;text-shadow:0 2px 24px rgba(0,0,0,.4)}
+.intro p{margin:0;max-width:30ch;color:var(--mute);font-size:17px}
+.rec{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.55);border-radius:999px;padding:6px 14px;font-weight:600;font-variant-numeric:tabular-nums;display:flex;gap:8px;align-items:center}
+.rec[hidden]{display:none}
+.rec::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--hot);animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.2}}
+video{position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none}
+.panel{background:var(--bg);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom));display:grid;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row[hidden]{display:none}
+.btn{flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:48px;border:0;border-radius:14px;background:var(--card);font-weight:600;padding:0 14px;cursor:pointer;white-space:nowrap}
+.btn.main{background:var(--hot);color:#fff;flex-grow:1.6}
+.btn[hidden]{display:none}
+.btn:focus-visible,.chip:focus-visible,summary:focus-visible,input:focus-visible{outline:2px solid var(--ice);outline-offset:2px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.chip{flex:none;min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:transparent;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ice);color:var(--deep);border-color:var(--ice);font-weight:600}
+details summary{cursor:pointer;color:var(--mute);min-height:32px;display:flex;align-items:center;list-style:none}
+details summary::-webkit-details-marker{display:none}
+details summary::after{content:"+";margin-left:auto;font-size:20px}
+details[open] summary::after{content:"–"}
+.sliders{display:grid;gap:2px;padding-top:4px}
+.sliders label{display:grid;grid-template-columns:6.5em minmax(0,1fr);align-items:center;gap:10px}
+input[type=range]{width:100%;height:40px;accent-color:var(--ice)}
+.tog{display:flex!important;gap:10px;align-items:center;min-height:44px}
+.tog input{width:22px;height:22px;accent-color:var(--ice)}
+.status{min-height:1.4em;margin:0;color:var(--ice);font-size:14px}
+</style>
+</head>
+<body>
+<main class="app">
+<section class="stage" id="stage" aria-label="Live camerabeeld met sneeuw">
+<canvas id="cv"></canvas>
+<div class="intro" id="intro">
+<h1>Laat het sneeuwen</h1>
+<p>Zet je camera aan en zie live sneeuw over je beeld vallen.</p>
+</div>
+<div class="rec" id="rec" hidden>0:00</div>
+<video id="vid" playsinline muted autoplay></video>
+</section>
+
+<section class="panel">
+<div class="row" id="startRow">
+<button class="btn main" id="btnStart" type="button">Camera aan</button>
+</div>
+
+<div class="row" id="liveRow" hidden>
+<button class="btn main" id="btnRec" type="button">Opnemen</button>
+<button class="btn" id="btnSave" type="button" hidden>Bewaar video</button>
+<button class="btn" id="btnShot" type="button">Foto</button>
+<button class="btn" id="btnFlip" type="button">Draai camera</button>
+</div>
+
+<div class="chips" role="group" aria-label="Soort sneeuw">
+<button class="chip" type="button" data-p="licht" aria-pressed="false">Lichtjes</button>
+<button class="chip" type="button" data-p="kerst" aria-pressed="true">Kerst</button>
+<button class="chip" type="button" data-p="dik" aria-pressed="false">Dikke vlokken</button>
+<button class="chip" type="button" data-p="storm" aria-pressed="false">Sneeuwstorm</button>
+</div>
+
+<details>
+<summary>Sneeuw instellen</summary>
+<div class="sliders">
+<label>Hoeveelheid <input id="amount" type="range" min="0" max="100" value="55"></label>
+<label>Wind <input id="wind" type="range" min="-100" max="100" value="15"></label>
+<label>Vlokgrootte <input id="size" type="range" min="0" max="100" value="55"></label>
+<label class="tog"><input id="grade" type="checkbox" checked> Winterfilter over het beeld</label>
+</div>
+</details>
+
+<p class="status" id="status" aria-live="polite"></p>
+</section>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),cx=cv.getContext('2d'),stage=$('stage'),vid=$('vid'),intro=$('intro'),recBadge=$('rec');
+const amount=$('amount'),wind=$('wind'),size=$('size'),grade=$('grade');
+const btnStart=$('btnStart'),btnRec=$('btnRec'),btnSave=$('btnSave'),btnShot=$('btnShot'),btnFlip=$('btnFlip');
+let mode='intro',W=1,H=1,flakes=[],last=0,stream=null,facing='environment',mr=null,recStart=0,clip=null,saveN=0;
+const status=s=>{$('status').textContent=s};
+
+const sprite=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d');const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.4,'rgba(255,255,255,.85)');r.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=r;g.fillRect(0,0,64,64);return c})();
+
+function fit(){const r=stage.getBoundingClientRect();if(!r.width||!r.height)return;const k=Math.min(r.width/W,r.height/H);cv.style.width=W*k+'px';cv.style.height=H*k+'px'}
+function setSize(w,h){W=cv.width=Math.max(1,Math.round(w));H=cv.height=Math.max(1,Math.round(h));flakes=[];fit()}
+function introSize(){const r=stage.getBoundingClientRect();const d=Math.min(2,window.devicePixelRatio||1);setSize(r.width*d,r.height*d)}
+const ro=new ResizeObserver(()=>{if(mode==='intro')introSize();else fit()});
+ro.observe(stage);
+function dims(w,h,max){const k=Math.min(1,max/Math.max(w,h));return[w*k,h*k]}
+
+const mk=()=>({x:Math.random()*W,y:Math.random()*H,z:.15+.85*Math.random()**2,p:Math.random()*6.283,f:.5+Math.random()*1.2,s:.3+Math.random()*.7});
+function snow(dt,t){
+  const u=Math.min(W,H)/720,w=+wind.value/100,sz=+size.value/100;
+  const want=Math.round(+amount.value/100*900*(W*H)/(1280*720));
+  while(flakes.length<want)flakes.push(mk());
+  if(flakes.length>want)flakes.length=want;
+  const fall=1+Math.abs(w)*.6;
+  for(const f of flakes){
+    const r=(1+f.z*5)*u*(.45+sz*1.6);
+    f.y+=(40+120*f.z)*u*fall*(.75+sz*.5)*dt;
+    f.x+=(w*240*f.z*u+Math.sin(t*f.f+f.p)*28*f.s*u)*dt;
+    if(f.y>H+r){f.y=-r;f.x=Math.random()*W}
+    if(f.x>W+r)f.x=-r;else if(f.x<-r)f.x=W+r;
+    cx.globalAlpha=.35+.65*f.z;
+    cx.drawImage(sprite,f.x-r,f.y-r,r*2,r*2);
+  }
+  cx.globalAlpha=1;
+}
+function night(){
+  const g=cx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#06101f');g.addColorStop(1,'#1d3a63');
+  cx.fillStyle=g;cx.fillRect(0,0,W,H);
+  cx.fillStyle='#cfe3f7';cx.beginPath();cx.moveTo(0,H*.84);cx.quadraticCurveTo(W*.28,H*.72,W*.6,H*.83);cx.quadraticCurveTo(W*.84,H*.9,W,H*.79);cx.lineTo(W,H);cx.lineTo(0,H);cx.fill();
+  cx.fillStyle='#eef6ff';cx.beginPath();cx.moveTo(0,H*.93);cx.quadraticCurveTo(W*.45,H*.82,W,H*.92);cx.lineTo(W,H);cx.lineTo(0,H);cx.fill();
+}
+function winter(){
+  cx.globalCompositeOperation='soft-light';cx.fillStyle='rgba(110,170,255,.45)';cx.fillRect(0,0,W,H);
+  cx.globalCompositeOperation='source-over';
+  const g=cx.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.hypot(W,H)/2);
+  g.addColorStop(0,'rgba(4,12,28,0)');g.addColorStop(1,'rgba(4,12,28,.5)');cx.fillStyle=g;cx.fillRect(0,0,W,H);
+}
+
+function frame(t){
+  const dt=Math.min(.05,(t-(last||t))/1000);last=t;
+  if(mode==='live'){
+    const vw=vid.videoWidth,vh=vid.videoHeight;
+    if(vw&&vh&&!mr&&Math.abs(vw/vh-W/H)>.02){const[w,h]=dims(vw,vh,1280);setSize(w,h)}
+    if(vid.readyState>=2){
+      if(facing==='user'){cx.save();cx.translate(W,0);cx.scale(-1,1);cx.drawImage(vid,0,0,W,H);cx.restore()}
+      else cx.drawImage(vid,0,0,W,H);
+    }else{cx.fillStyle='#000';cx.fillRect(0,0,W,H)}
+    if(grade.checked)winter();
+  }else night();
+  snow(dt,t/1000);
+  if(mr){const s=Math.floor((performance.now()-recStart)/1000);recBadge.textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+function ui(){
+  const live=mode==='live';
+  intro.hidden=live;$('startRow').hidden=live;$('liveRow').hidden=!live;
+  recBadge.hidden=!mr;
+  btnRec.textContent=mr?'Stop':'Opnemen';
+  btnSave.hidden=!clip||!!mr;
+  btnFlip.disabled=!!mr;
+}
+
+function stopCam(){if(stream){stream.getTracks().forEach(tr=>tr.stop());stream=null}vid.srcObject=null}
+
+async function startCam(){
+  if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    status('De camera werkt alleen als deze pagina via https in Safari of Chrome open staat.');return;
+  }
+  stopCam();status('Camera starten…');
+  const v={facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}};
+  try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:true})}
+  catch(e){
+    try{stream=await navigator.mediaDevices.getUserMedia({video:v,audio:false})}
+    catch(e2){status(e2&&e2.name==='NotAllowedError'?'Geen toegang tot de camera. Sta het toe in de instellingen van je browser.':'Camera starten lukt niet op dit apparaat.');return}
+  }
+  vid.srcObject=stream;vid.muted=true;
+  try{await vid.play()}catch(e){}
+  if(!vid.videoWidth)await new Promise(r=>{vid.onloadedmetadata=r;setTimeout(r,1500)});
+  const[w,h]=dims(vid.videoWidth||1280,vid.videoHeight||720,1280);
+  mode='live';setSize(w,h);ui();
+  status(stream.getAudioTracks().length?'':'Geen microfoon: video’s worden zonder geluid opgenomen.');
+}
+
+btnStart.addEventListener('click',startCam);
+btnFlip.addEventListener('click',()=>{facing=facing==='user'?'environment':'user';startCam()});
+
+function mime(){
+  if(!window.MediaRecorder)return'';
+  for(const m of ['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'])if(MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(m))return m;
+  return'';
+}
+
+btnRec.addEventListener('click',()=>{
+  if(mr){mr.stop();return}
+  const mt=mime();
+  if(!mt||!cv.captureStream){status('Opnemen werkt niet in deze browser. Gebruik de schermopname van je telefoon.');return}
+  const cs=cv.captureStream(30);
+  if(stream)stream.getAudioTracks().forEach(tr=>cs.addTrack(tr));
+  let r;
+  try{r=new MediaRecorder(cs,{mimeType:mt,videoBitsPerSecond:8000000})}
+  catch(e){try{r=new MediaRecorder(cs)}catch(e2){status('Opnemen lukt hier niet.');return}}
+  const chunks=[];
+  r.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  r.onstop=()=>{
+    cs.getVideoTracks().forEach(tr=>tr.stop());
+    const type=r.mimeType||mt;
+    clip=chunks.length?{blob:new Blob(chunks,{type}),ext:type.includes('mp4')?'mp4':'webm'}:null;
+    mr=null;ui();
+    status(clip?'Klaar! Tik op Bewaar video.':'Opnemen mislukt, probeer het nog eens.');
+  };
+  clip=null;mr=r;recStart=performance.now();r.start(500);ui();status('');
+});
+
+function fname(kind,ext){
+  const d=new Date(),p=x=>String(x).padStart(2,'0');saveN++;
+  return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'_sneeuw_'+kind+'_v'+p(saveN)+'.'+ext;
+}
+
+function deliver(blob,name){
+  let file=null;
+  try{file=new File([blob],name,{type:blob.type})}catch(e){}
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file]}).then(()=>status('')).catch(e=>{if(!e||e.name!=='AbortError')download(blob,name)});
+    return;
+  }
+  download(blob,name);
+}
+function download(blob,name){
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),60000);status('Gedownload.');
+}
+
+btnSave.addEventListener('click',()=>{if(clip)deliver(clip.blob,fname('video',clip.ext))});
+btnShot.addEventListener('click',()=>{
+  const u=cv.toDataURL('image/jpeg',.92),b=atob(u.split(',')[1]),a=new Uint8Array(b.length);
+  for(let i=0;i<b.length;i++)a[i]=b.charCodeAt(i);
+  deliver(new Blob([a],{type:'image/jpeg'}),fname('foto','jpg'));
+});
+
+const P={licht:[25,10,35],kerst:[55,15,55],dik:[40,5,95],storm:[95,-75,65]};
+const chips=[...document.querySelectorAll('.chip')];
+const press=k=>chips.forEach(c=>c.setAttribute('aria-pressed',String(c.dataset.p===k)));
+chips.forEach(c=>c.addEventListener('click',()=>{const v=P[c.dataset.p];amount.value=v[0];wind.value=v[1];size.value=v[2];press(c.dataset.p)}));
+for(const el of [amount,wind,size])el.addEventListener('input',()=>press(''));
+
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mr)mr.stop()});
+ui();
+}
+</script>
+</body>
+</html>
